@@ -170,32 +170,63 @@ export function AskAI({
     if (!redesignMarkdown && !prompt.trim()) return;
 
     if (isFollowUp && !redesignMarkdown && !isSameHtml) {
-      // Use smooth streaming for follow-ups (Lovable/v0.dev style)
-      const selectedElementHtml = selectedElement
-        ? selectedElement.outerHTML
-        : "";
+      // Determine effective project type
+      const effectiveProjectType = projectType || project?.projectType || "html";
+      const isReact = effectiveProjectType === "react" || effectiveProjectType === "nextjs";
 
-      // Try smooth streaming first, fall back to regular if no iframe
-      const result = await callAiFollowUpSmooth(
-        prompt,
-        model,
-        provider,
-        previousPrompts,
-        iframeRef,
-        selectedElementHtml,
-        selectedFiles,
-        projectType || project?.projectType || "html"
-      );
+      // For React, we use the streaming POST flow (callAiNewPage) to get code updates
+      // For HTML, we use the smooth DOM patching flow (callAiFollowUpSmooth)
 
-      if (result && 'error' in result && result.error) {
-        handleError(result.error, 'message' in result ? result.message : undefined);
-        return;
+      if (isReact) {
+        const result = await callAiNewPage(
+          prompt,
+          model,
+          provider,
+          currentPage.path,
+          [
+            ...(previousPrompts ?? []),
+            ...(htmlHistory?.map((h) => h.prompt) ?? []),
+          ],
+          effectiveProjectType
+        );
+
+        if (result?.error) {
+          handleError(result.error, result.message);
+          return;
+        }
+
+        if (result?.success) {
+          setPrompt("");
+        }
+      } else {
+        // HTML / DOM Patching flow
+        const selectedElementHtml = selectedElement
+          ? selectedElement.outerHTML
+          : "";
+
+        const result = await callAiFollowUpSmooth(
+          prompt,
+          model,
+          provider,
+          previousPrompts,
+          iframeRef,
+          selectedElementHtml,
+          selectedFiles,
+          effectiveProjectType
+        );
+
+        if (result && 'error' in result && result.error) {
+          handleError(result.error, 'message' in result ? result.message : undefined);
+          return;
+        }
+
+        if (result && 'success' in result && result.success) {
+          setPrompt("");
+        }
       }
+    } else if (isFollowUp && pages.length > 0 && isSameHtml) { // Changed > 1 to > 0 to allow single page updates
+      const effectiveProjectType = projectType || project?.projectType || "html";
 
-      if (result && 'success' in result && result.success) {
-        setPrompt("");
-      }
-    } else if (isFollowUp && pages.length > 1 && isSameHtml) {
       const result = await callAiNewPage(
         prompt,
         model,
@@ -205,7 +236,7 @@ export function AskAI({
           ...(previousPrompts ?? []),
           ...(htmlHistory?.map((h) => h.prompt) ?? []),
         ],
-        projectType || project?.projectType || "html"
+        effectiveProjectType
       );
       if (result?.error) {
         handleError(result.error, result.message);

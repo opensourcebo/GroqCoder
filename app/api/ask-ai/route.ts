@@ -259,7 +259,7 @@ export async function POST(request: NextRequest) {
     const modelContextLength = selectedModel.contextLength || 8000;
     const maxContextTokens = Math.min(modelContextLength - 4000, 60000); // Leave 4k for response, cap at 60k
 
-    if (pages?.length > 1) {
+    if (pages?.length > 0) {
       // Truncate pages if too large
       const pagesContext = pages
         .map((p: Page) => `- ${p.path} \n${truncateContext(p.html, Math.floor(maxContextTokens / pages.length))}`)

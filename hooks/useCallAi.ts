@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { toast } from "sonner";
 import { MODELS } from "@/lib/providers";
 import { Page } from "@/types";
+import { REACT_FILE_START, REACT_FILE_END, REACT_CONTENT_START, REACT_CONTENT_END } from "@/lib/prompts-react";
 
 // Stream statistics for real-time progress tracking
 export interface StreamStats {
@@ -663,6 +664,24 @@ export const useCallAi = ({
   // Helper function to extract pages from buffer without side effects (for fallback)
   const formatPagesFromBuffer = (content: string): Page[] => {
     const result: Page[] = [];
+
+    // Check for React format
+    if (content.includes(REACT_FILE_START)) {
+      const fileRegex = new RegExp(
+        `${REACT_FILE_START.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^\\s]+)${REACT_FILE_END.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*${REACT_CONTENT_START.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([\\s\\S]*?)${REACT_CONTENT_END.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`,
+        'g'
+      );
+
+      let match;
+      while ((match = fileRegex.exec(content)) !== null) {
+        result.push({
+          path: match[1].trim(),
+          html: match[2].trim(), // Store code as html
+        });
+      }
+      return result;
+    }
+
     if (!content.match(/<<<<<<< START_TITLE (.*?) >>>>>>> END_TITLE/)) {
       // Try NEW_PAGE format as well
       const newPageRegex = /<<<<<<< NEW_PAGE_START\s+([^\s]+)\s+>>>>>>> NEW_PAGE_END/g;
@@ -701,6 +720,36 @@ export const useCallAi = ({
 
   const formatPages = (content: string) => {
     const pages: Page[] = [];
+
+    // Handle React Format
+    if (content.includes(REACT_FILE_START)) {
+      const fileRegex = new RegExp(
+        `${REACT_FILE_START.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^\\s]+)${REACT_FILE_END.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*${REACT_CONTENT_START.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([\\s\\S]*?)${REACT_CONTENT_END.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`,
+        'g'
+      );
+
+      let match;
+      while ((match = fileRegex.exec(content)) !== null) {
+        const filePath = match[1].trim();
+        const fileContent = match[2].trim();
+
+        pages.push({
+          path: filePath,
+          html: fileContent,
+        });
+      }
+
+      if (pages.length > 0) {
+        setPages(pages);
+        // Find main entry point or keep current
+        const mainEntry = pages.find(p => p.path === 'src/App.jsx' || p.path === 'src/App.tsx' || p.path === 'app/page.tsx');
+        if (mainEntry) {
+          setCurrentPage(mainEntry.path);
+        }
+      }
+      return pages;
+    }
+
     if (!content.match(/<<<<<<< START_TITLE (.*?) >>>>>>> END_TITLE/)) {
       return pages;
     }

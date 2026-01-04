@@ -69,7 +69,7 @@ export const AppEditor = ({
 
   // State for project type (e.g. html, react, nextjs)
   const [projectType, setProjectType] = useState<ProjectType>(
-    project?.projectType || "html"
+    project?.projectType || "react"
   );
 
   const searchParams = useSearchParams();
