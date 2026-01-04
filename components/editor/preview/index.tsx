@@ -184,6 +184,8 @@ export const Preview = ({
         ref={ref}
         device={device}
         currentTab={currentTab}
+        // Pass onError to ReactPreview if it supported it (it will in future)
+        // For now, ReactPreview handles its own errors internally via console/error-container
       />
     );
   }
