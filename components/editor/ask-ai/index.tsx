@@ -25,7 +25,9 @@ import { useCallAi, StreamStats } from "@/hooks/useCallAi";
 import { SelectedFiles } from "./selected-files";
 import { Uploader } from "./uploader";
 import { SuggestionChips } from "./suggestions";
-import { generateSmartSuggestions, Suggestion } from "@/components/contexts/chat-context";
+import { generateSmartSuggestions, Suggestion, PreviewError } from "@/components/contexts/chat-context";
+import { ProjectTypeSelector } from "./project-type-selector";
+import { ProjectType } from "@/types";
 
 export function AskAI({
   isNew,
@@ -49,6 +51,10 @@ export function AskAI({
   setPages,
   setCurrentPage,
   iframeRef,
+  autoFixRequest,
+  onAutoFixComplete,
+  projectType,
+  setProjectType,
 }: {
   project?: Project | null;
   currentPage: Page;
@@ -71,6 +77,10 @@ export function AskAI({
   setPages: React.Dispatch<React.SetStateAction<Page[]>>;
   setCurrentPage: React.Dispatch<React.SetStateAction<string>>;
   iframeRef: React.RefObject<HTMLIFrameElement | null>;
+  autoFixRequest?: { errors: PreviewError[] } | null;
+  onAutoFixComplete?: () => void;
+  projectType?: ProjectType;
+  setProjectType?: (type: ProjectType) => void;
 }) {
   const refThink = useRef<HTMLDivElement | null>(null);
 
@@ -102,6 +112,30 @@ export function AskAI({
       setSuggestions(smartSuggestions);
     }
   }, [currentPage?.html, isAiWorking]);
+
+  // Handle Auto-Fix Request
+  useEffect(() => {
+    if (autoFixRequest && !isAiWorking) {
+      const { errors } = autoFixRequest;
+      const errorList = errors
+        .map((e) => `- [${e.type}] Line ${e.line || "?"}: ${e.message}`)
+        .join("\n");
+
+      const fixPrompt = `Please fix the following runtime errors in the application:\n${errorList}\n\nAnalyze the code, identify the root cause, and apply the necessary fixes. Ensure the app is robust and error-free.`;
+
+      setPrompt(fixPrompt);
+
+      // We need to wait a tick for the state to update, then call AI
+      // Using a small timeout to ensure state is settled
+      const timer = setTimeout(() => {
+        callAi();
+        onAutoFixComplete?.();
+      }, 100);
+
+      return () => clearTimeout(timer);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoFixRequest, isAiWorking]);
 
   // Memoized callback to prevent unnecessary re-renders
   const handleStreamProgress = useCallback((stats: StreamStats) => {
@@ -150,7 +184,7 @@ export function AskAI({
         iframeRef,
         selectedElementHtml,
         selectedFiles,
-        project?.projectType || "html"
+        projectType || project?.projectType || "html"
       );
 
       if (result && 'error' in result && result.error) {
@@ -171,7 +205,7 @@ export function AskAI({
           ...(previousPrompts ?? []),
           ...(htmlHistory?.map((h) => h.prompt) ?? []),
         ],
-        project?.projectType || "html"
+        projectType || project?.projectType || "html"
       );
       if (result?.error) {
         handleError(result.error, result.message);
@@ -191,7 +225,7 @@ export function AskAI({
         () => {
           setIsThinking(false);
         },
-        project?.projectType || "html"
+        projectType || project?.projectType || "html"
       );
 
       if (result?.error) {
@@ -436,6 +470,13 @@ export function AskAI({
         </div>
         <div className="flex items-center justify-between gap-2 px-4 pb-3 mt-2">
           <div className="flex-1 flex items-center justify-start gap-1.5">
+            {isNew && setProjectType && (
+              <ProjectTypeSelector
+                value={projectType || "html"}
+                onChange={setProjectType}
+                disabled={isAiWorking || pages.length > 1}
+              />
+            )}
             <Uploader
               pages={pages}
               onLoading={setIsUploading}

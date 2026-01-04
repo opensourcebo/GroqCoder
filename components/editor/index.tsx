@@ -45,6 +45,7 @@ import { LoadProject } from "../my-projects/load-project";
 import { isTheSameHtml } from "@/lib/compare-html-diff";
 import { ListPages } from "./pages";
 import { PromptHistoryPanel } from "./prompt-history-panel";
+import { ProjectType } from "@/types";
 
 export const AppEditor = ({
   project,
@@ -65,6 +66,11 @@ export const AppEditor = ({
       project?.prompts ?? [],
       typeof htmlStorage === "string" ? htmlStorage : undefined
     );
+
+  // State for project type (e.g. html, react, nextjs)
+  const [projectType, setProjectType] = useState<ProjectType>(
+    project?.projectType || "html"
+  );
 
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -90,6 +96,7 @@ export const AppEditor = ({
   const [selectedFiles, setSelectedFiles] = useState<string[]>([]);
   const [previewErrors, setPreviewErrors] = useState<PreviewError[]>([]);
   const [isAutoFixing, setIsAutoFixing] = useState(false);
+  const [autoFixRequest, setAutoFixRequest] = useState<{ errors: PreviewError[] } | null>(null);
 
   // Generate unique ID for errors
   const generateErrorId = () => `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
@@ -125,13 +132,10 @@ export const AppEditor = ({
     if (!errors.length) return;
     
     setIsAutoFixing(true);
-    toast.info(`Fixing ${errors.length} error(s) with AI...`);
+    setAutoFixRequest({ errors });
     
-    // TODO: In future, auto-generate a fix prompt and trigger AI
-    // For now, we just clear errors and show a message
-    setPreviewErrors([]);
-    setIsAutoFixing(false);
-    toast.success("Errors cleared. Use the chat to describe fixes needed.");
+    // Switch to chat tab to show the fix process
+    setCurrentTab("chat");
   }, []);
 
   const resetLayout = () => {
@@ -368,6 +372,14 @@ export const AppEditor = ({
                 htmlHistory={htmlHistory}
                 previousPrompts={prompts}
                 iframeRef={iframeRef}
+                autoFixRequest={autoFixRequest}
+                onAutoFixComplete={() => {
+                  setIsAutoFixing(false);
+                  setAutoFixRequest(null);
+                  setPreviewErrors([]);
+                }}
+                projectType={projectType}
+                setProjectType={setProjectType}
                 onSuccess={(newPages, p: string) => {
                   const currentHistory = [...htmlHistory];
                   currentHistory.unshift({
@@ -449,6 +461,7 @@ export const AppEditor = ({
           currentTab={currentTab}
           isEditableModeEnabled={isEditableModeEnabled}
           iframeRef={iframeRef}
+          projectType={projectType}
           onClickElement={(element) => {
             setIsEditableModeEnabled(false);
             setSelectedElement(element);

@@ -8,7 +8,8 @@ import { useThrottleFn } from "react-use";
 import { cn } from "@/lib/utils";
 import { GridPattern } from "@/components/magic-ui/grid-pattern";
 import { htmlTagToText } from "@/lib/html-tag-to-text";
-import { Page } from "@/types";
+import { Page, ProjectType, CodeFile } from "@/types";
+import { ReactPreview } from "./react-preview";
 
 // Error type for preview errors
 export interface PreviewErrorInfo {
@@ -44,6 +45,7 @@ export const Preview = ({
   isEditableModeEnabled?: boolean;
   onClickElement?: (element: HTMLElement) => void;
   onError?: (error: PreviewErrorInfo) => void;
+  projectType?: ProjectType;
 }) => {
   const [hoveredElement, setHoveredElement] = useState<HTMLElement | null>(
     null
@@ -164,6 +166,27 @@ export const Preview = ({
   }, [hoveredElement, isEditableModeEnabled]);
 
   const throttledHtml = useThrottleFn((html) => html, 1000, [html]);
+
+  // If using React, render the React Preview component
+  if (projectType === "react" || projectType === "nextjs") {
+    // Convert pages to files format for ReactPreview
+    const files: CodeFile[] = pages.map(p => ({
+      path: p.path,
+      content: p.html, // In React mode, html field stores code content
+      language: p.path.endsWith('.css') ? 'css' : 'jsx'
+    }));
+
+    return (
+      <ReactPreview
+        files={files}
+        isResizing={isResizing}
+        isAiWorking={isAiWorking}
+        ref={ref}
+        device={device}
+        currentTab={currentTab}
+      />
+    );
+  }
 
   return (
     <div
